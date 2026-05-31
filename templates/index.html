@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LangChain Semantic RAG Sandbox</title>
+    <!-- Google Fonts Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <style>
+        /* ==========================================
+           1. MODERN CSS DESIGN SYSTEM & TOKENS
+           ========================================== */
+        :root {
+            --bg-main: #060913;
+            --bg-sidebar: #0b0e1d;
+            --bg-card: rgba(18, 25, 51, 0.45);
+            --bg-card-hover: rgba(28, 38, 77, 0.65);
+            --border-glow: rgba(255, 255, 255, 0.07);
+            
+            --color-primary: #00f5a0;
+            --color-secondary: #00d2ff;
+            --color-accent: #f093fb;
+            --color-success: #00f5a0;
+            --color-danger: #ff4b5c;
+            --color-warning: #ffb300;
+            
+            --text-main: #e2e8f0;
+            --text-dim: #94a3b8;
+            
+            --glow-cyan: 0 0 15px rgba(0, 210, 255, 0.35);
+            --glow-green: 0 0 15px rgba(0, 245, 160, 0.35);
+            --glow-purple: 0 0 15px rgba(240, 147, 251, 0.35);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* App Layout Grid */
+        .app-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Left Sidebar (Config & Document Inventory) */
+        .sidebar {
+            width: 35%;
+            min-width: 360px;
+            background-color: var(--bg-sidebar);
+            border-right: 1px solid var(--border-glow);
+            display: flex;
+            flex-direction: column;
+            padding: 24px;
+            overflow-y: auto;
+            gap: 24px;
+        }
+
+        /* Right Panel (Dialogue Sandbox & Retrieved Chunks Visualizer) */
+        .main-panel {
+            width: 65%;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            position: relative;
+            background: radial-gradient(circle at 50% 120%, rgba(0, 245, 160, 0.04), transparent 60%);
+        }
+
+        h1, h2, h3 {
+            font-weight: 600;
+            letter-spacing: -0.5px;
+        }
+
+        .sidebar-title {
+            font-size: 1.25rem;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .subtitle {
+            font-size: 0.85rem;
+            color: var(--text-dim);
+            line-height: 1.4;
+        }
+
+        /* Panel Glass Boxes */
+        .panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            border-radius: 16px;
+            backdrop-filter: blur(20px);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            transition: all 0.3s ease;
+        }
+
+        .panel-header {
+            font-size: 0.95rem;
+            color: #fff;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 10px;
+        }
+
+        /* ==========================================
+           2. DRAG & DROP FILE UPLOADER
+           ========================================== */
+        .uploader-zone {
+            border: 2px dashed rgba(0, 245, 160, 0.25);
+            border-radius: 12px;
+            padding: 24px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background-color: rgba(0, 245, 160, 0.01);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .uploader-zone:hover, .uploader-zone.dragover {
+            border-color: var(--color-primary);
+            background-color: rgba(0, 245, 160, 0.04);
+            box-shadow: var(--glow-green);
+        }
+
+        .uploader-icon {
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .uploader-text {
+            font-size: 0.85rem;
+            color: var(--text-main);
+            font-weight: 500;
+        }
+
+        .uploader-text span {
+            color: var(--color-primary);
+            text-decoration: underline;
+        }
+
+        .uploader-subtext {
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            margin-top: 6px;
+        }
+
+        .hidden-file-input {
+            display: none;
+        }
+
+        /* Upload Progress Loader */
+        .upload-progress-container {
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+            text-align: left;
+        }
+
+        .upload-progress-container.visible {
+            display: flex;
+        }
+
+        .upload-progress-label {
+            font-size: 0.78rem;
+            color: var(--text-dim);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .progress-bar-bg {
+            height: 6px;
+            background-color: rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            border-radius: 4px;
+            transition: width 0.3s ease;
+            box-shadow: var(--glow-green);
+        }
+
+        /* ==========================================
+           3. INDEXED DOCUMENT LIST TABLE
+           ========================================== */
+        .doc-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 180px;
+            overflow-y: auto;
+        }
+
+        .doc-item {
+            background-color: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border-glow);
+            border-radius: 8px;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            transition: background-color 0.3s ease;
+        }
+
+        .doc-item:hover {
+            background-color: rgba(255, 255, 255, 0.04);
+        }
+
+        .doc-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .doc-icon {
+            font-size: 1.1rem;
+            color: var(--color-secondary);
+        }
+
+        .doc-name {
+            font-weight: 500;
+            color: #fff;
+            max-width: 180px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .doc-meta {
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            margin-top: 2px;
+        }
+
+        .doc-size-badge {
+            background-color: rgba(0, 210, 255, 0.1);
+            color: var(--color-secondary);
+            font-size: 0.72rem;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-weight: 600;
+        }
+
+        .empty-docs-msg {
+            text-align: center;
+            color: var(--text-dim);
+            font-size: 0.8rem;
+            padding: 15px 0;
+            font-style: italic;
+        }
+
+        /* System Configurations List */
+        .config-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .config-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.85rem;
+        }
+
+        .config-label {
+            color: var(--text-dim);
+        }
+
+        .config-value {
+            color: #fff;
+            font-weight: 500;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .status-badge.green {
+            background-color: rgba(0, 245, 160, 0.1);
+            color: var(--color-success);
+        }
+
+        .status-badge.yellow {
+            background-color: rgba(255, 179, 0, 0.1);
+            color: var(--color-warning);
+        }
+
+        /* ==========================================
+           4. TABBED HEADER NAVIGATION
+           ========================================== */
+        .tab-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--border-glow);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background-color: rgba(11, 14, 29, 0.35);
+        }
+
+        .tabs {
+            display: flex;
+            gap: 12px;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--border-glow);
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-dim);
+            font-family: inherit;
+            font-weight: 500;
+            font-size: 0.88rem;
+            padding: 6px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .tab-btn:hover {
+            color: #fff;
+        }
+
+        .tab-btn.active {
+            background-color: rgba(255, 255, 255, 0.06);
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        /* ==========================================
+           5. TAB CONTENTS
+           ========================================== */
+        .tab-content {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .tab-content.active {
+            display: flex;
+        }
+
+        /* Tab 1: Chat Pane */
+        .chat-messages {
+            flex: 1;
+            padding: 24px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            scroll-behavior: smooth;
+        }
+
+        .message {
+            max-width: 75%;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            animation: fade-rise 0.4s ease forwards;
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        @keyframes fade-rise {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            align-self: flex-end;
+        }
+
+        .message.agent {
+            align-self: flex-start;
+        }
+
+        .bubble {
+            padding: 14px 18px;
+            border-radius: 16px;
+            font-size: 0.92rem;
+            line-height: 1.5;
+        }
+
+        .message.user .bubble {
+            background: linear-gradient(135deg, var(--color-secondary), var(--color-primary));
+            color: #050b18;
+            border-bottom-right-radius: 4px;
+            font-weight: 500;
+            box-shadow: 0 4px 15px rgba(0, 210, 255, 0.2);
+        }
+
+        .message.agent .bubble {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            color: var(--text-main);
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .bubble p {
+            margin-bottom: 10px;
+        }
+        .bubble p:last-child {
+            margin-bottom: 0;
+        }
+        .bubble ul, .bubble ol {
+            margin-left: 20px;
+            margin-bottom: 10px;
+        }
+
+        /* Cited tag styling */
+        .citation-badge {
+            background: rgba(240, 147, 251, 0.12);
+            color: var(--color-accent);
+            border: 1px solid rgba(240, 147, 251, 0.25);
+            padding: 1px 6px;
+            border-radius: 6px;
+            font-size: 0.78em;
+            font-weight: 600;
+            cursor: pointer;
+            margin: 0 2px;
+            transition: all 0.2s ease;
+        }
+
+        .citation-badge:hover {
+            background: rgba(240, 147, 251, 0.25);
+            box-shadow: var(--glow-purple);
+        }
+
+        .message-sender {
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            font-weight: 500;
+        }
+
+        .message.user .message-sender {
+            text-align: right;
+        }
+
+        /* Floating Input wrap */
+        .chat-input-wrapper {
+            padding: 24px;
+            border-top: 1px solid var(--border-glow);
+            background: linear-gradient(to top, var(--bg-main) 60%, transparent);
+        }
+
+        .chat-input-panel {
+            display: flex;
+            background: rgba(15, 21, 43, 0.85);
+            border: 1px solid var(--border-glow);
+            border-radius: 16px;
+            padding: 8px 10px;
+            align-items: center;
+            gap: 10px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .chat-input-panel:focus-within {
+            border-color: rgba(0, 245, 160, 0.3);
+            box-shadow: 0 10px 30px rgba(0, 245, 160, 0.08);
+        }
+
+        .main-chat-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: #fff;
+            font-family: inherit;
+            font-size: 0.95rem;
+            padding: 8px 10px;
+        }
+
+        .main-chat-input::placeholder {
+            color: var(--text-dim);
+        }
+
+        .send-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--color-secondary), var(--color-primary));
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #000;
+            transition: all 0.3s ease;
+        }
+
+        .send-btn:hover {
+            transform: scale(1.05);
+            box-shadow: var(--glow-green);
+        }
+
+        .send-btn svg {
+            width: 18px;
+            height: 18px;
+            fill: currentColor;
+            transform: translateX(1px);
+        }
+
+        /* Q&A Query Loading spinner tracker */
+        .query-loading-tracker {
+            display: none;
+            align-self: flex-start;
+            padding: 10px 16px;
+            border-radius: 20px;
+            background-color: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-glow);
+            font-size: 0.78rem;
+            color: var(--text-dim);
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .query-loading-tracker.visible {
+            display: inline-flex;
+            animation: pulse-stream-tracker 1.5s infinite;
+        }
+
+        @keyframes pulse-stream-tracker {
+            0%, 100% { border-color: rgba(255, 255, 255, 0.08); }
+            50% { border-color: var(--color-primary); }
+        }
+
+        .small-spinner {
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(0, 245, 160, 0.25);
+            border-top: 2px solid var(--color-primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* ==========================================
+           6. TAB 2: RETRIEVED SOURCES VISUALIZER
+           ========================================== */
+        .sources-pane {
+            flex: 1;
+            padding: 24px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .sources-headline {
+            font-size: 1rem;
+            color: #fff;
+            margin-bottom: 4px;
+        }
+
+        .sources-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 18px;
+        }
+
+        .source-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            border-radius: 12px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .source-card:hover {
+            border-color: rgba(240, 147, 251, 0.2);
+            box-shadow: 0 4px 20px rgba(240, 147, 251, 0.04);
+            transform: translateY(-1px);
+        }
+
+        .source-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 8px;
+        }
+
+        .source-doc-title {
+            font-size: 0.85rem;
+            color: #fff;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .source-doc-badge {
+            background-color: rgba(240, 147, 251, 0.12);
+            color: var(--color-accent);
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 20px;
+        }
+
+        .similarity-percentage {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--color-primary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .source-text-block {
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: var(--text-main);
+            background-color: rgba(0, 0, 0, 0.25);
+            border-radius: 8px;
+            padding: 12px 14px;
+            border: 1px solid rgba(255, 255, 255, 0.02);
+            font-family: inherit;
+            white-space: pre-wrap;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .empty-sources-msg {
+            text-align: center;
+            color: var(--text-dim);
+            font-style: italic;
+            font-size: 0.9rem;
+            padding: 40px 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .empty-sources-icon {
+            font-size: 2.2rem;
+            color: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Custom Scrollbars */
+        .chat-messages::-webkit-scrollbar, .sidebar::-webkit-scrollbar, .sources-pane::-webkit-scrollbar, .source-text-block::-webkit-scrollbar, .doc-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        .chat-messages::-webkit-scrollbar-track, .sidebar::-webkit-scrollbar-track, .sources-pane::-webkit-scrollbar-track, .source-text-block::-webkit-scrollbar-track, .doc-list::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .chat-messages::-webkit-scrollbar-thumb, .sidebar::-webkit-scrollbar-thumb, .sources-pane::-webkit-scrollbar-thumb, .source-text-block::-webkit-scrollbar-thumb, .doc-list::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- ==========================================
+             LEFT SIDEBAR (Uploader & Documents Inventory)
+             ========================================== -->
+        <aside class="sidebar">
+            <div>
+                <h1 class="sidebar-title">🦜🔗 Semantic RAG Engine</h1>
+                <p class="subtitle">Upload PDF/TXT documents, split recursively into chunks, and query using Google Gemini embeddings context QA.</p>
+            </div>
+
+            <!-- UPLOADER HUB PANEL -->
+            <section class="panel">
+                <div class="panel-header">
+                    <span>Document ingestion Hub</span>
+                </div>
+                
+                <!-- Drag and drop zone -->
+                <div class="uploader-zone" id="drop-zone">
+                    <span class="uploader-icon">📤</span>
+                    <p class="uploader-text">Drag & drop files here or <span>browse</span></p>
+                    <p class="uploader-subtext">Supports PDF or plain TXT up to 10 MB</p>
+                    
+                    <input type="file" id="file-input" class="hidden-file-input" accept=".pdf,.txt">
+                </div>
+                
+                <!-- Animated uploading progress -->
+                <div class="upload-progress-container" id="upload-progress">
+                    <div class="upload-progress-label">
+                        <span id="upload-status-text">Parsing file...</span>
+                        <span id="upload-percent">0%</span>
+                    </div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" id="upload-fill"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- INDEXED FILES INVENTORY -->
+            <section class="panel">
+                <div class="panel-header">
+                    <span>Indexed Documents</span>
+                    <span class="doc-size-badge" id="indexed-docs-count">0 File</span>
+                </div>
+                
+                <div class="doc-list" id="docs-inventory">
+                    <div class="empty-docs-msg">No documents indexed in vector DB yet. Upload a file above!</div>
+                </div>
+            </section>
+
+            <!-- PARAMETERS SIDEBAR -->
+            <section class="panel">
+                <div class="panel-header">
+                    <span>Retriever Specifications</span>
+                </div>
+                <ul class="config-list">
+                    <li class="config-item">
+                        <span class="config-label">RAG Pipeline Mode</span>
+                        <span class="config-value" id="config-pipeline-mode">
+                            <span class="status-badge yellow">Loading...</span>
+                        </span>
+                    </li>
+                    <li class="config-item">
+                        <span class="config-label">Embedding Model</span>
+                        <span class="config-value" style="font-size: 0.78rem;">embedding-001</span>
+                    </li>
+                    <li class="config-item">
+                        <span class="config-label">Chunk Split Specs</span>
+                        <span class="config-value" style="font-size: 0.78rem;">1000 chars (200 overlap)</span>
+                    </li>
+                    <li class="config-item">
+                        <span class="config-label">Retriever top_k</span>
+                        <span class="config-value" style="font-size: 0.78rem;">k = 4 chunks</span>
+                    </li>
+                </ul>
+            </section>
+        </aside>
+
+        <!-- ==========================================
+             RIGHT PANEL (Chat & Sources visualizer tabs)
+             ========================================== -->
+        <main class="main-panel">
+            <header class="tab-header">
+                <div>
+                    <h2 class="chat-title" id="dashboard-title">Semantic Context QA Playground</h2>
+                </div>
+                
+                <!-- Tab controller buttons -->
+                <div class="tabs">
+                    <button class="tab-btn active" id="tab-btn-chat">Dialogue Box</button>
+                    <button class="tab-btn" id="tab-btn-sources">Retrieved Sources</button>
+                </div>
+            </header>
+
+            <!-- TAB 1: Chat interface pane -->
+            <div class="tab-content active" id="tab-content-chat">
+                <div class="chat-messages" id="chat-scroller">
+                    <!-- Welcome greeting bubble -->
+                    <div class="message agent">
+                        <div class="bubble">
+                            <p>👋 Hello! I am your semantic **Retrieval-Augmented Generation (RAG)** assistant.</p>
+                            <p>To begin, **upload a PDF or TXT document** in the sidebar. I will parse it, chunk it recursively, create embeddings, and load it into my local vector database.</p>
+                            <p>Once loaded, ask me any question! I will retrieve the most semantically relevant text segments, display them in the **Retrieved Sources** tab with similarity ratings, and summarize a fully cited answer for you!</p>
+                        </div>
+                        <span class="message-sender">Agent • init</span>
+                    </div>
+                </div>
+
+                <!-- Chat input wrap -->
+                <div class="chat-input-wrapper">
+                    <!-- Dynamic processing spinner tracker -->
+                    <div class="query-loading-tracker" id="query-loader">
+                        <div class="small-spinner"></div>
+                        <span>Performing similarity search & invoking Gemini QA...</span>
+                    </div>
+
+                    <div class="chat-input-panel">
+                        <input type="text" id="chat-input" class="main-chat-input" placeholder="Ask a question about the indexed documents..." autocomplete="off">
+                        <button id="btn-send" class="send-btn">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: Retrieved Sources Visualizer pane -->
+            <div class="tab-content" id="tab-content-sources">
+                <div class="sources-pane">
+                    <h3 class="sources-headline">Vector Database Semantic Chunks</h3>
+                    <p class="subtitle" style="margin-bottom: 16px;">
+                        The exact text fragments retrieved from the in-memory vector store matching the last user query.
+                    </p>
+                    
+                    <div class="sources-grid" id="sources-render-grid">
+                        <div class="empty-sources-msg">
+                            <span class="empty-sources-icon">🔍</span>
+                            <span>No context chunks retrieved yet. Ask a question in the chat tab to view similarity search results!</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==========================================
+         7. DYNAMIC JS CONTROLLER LOGIC
+         ========================================== -->
+    <script>
+        // DOM Handles
+        const chatInput = document.getElementById('chat-input');
+        const btnSend = document.getElementById('btn-send');
+        const chatScroller = document.getElementById('chat-scroller');
+        const queryLoader = document.getElementById('query-loader');
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const docsInventory = document.getElementById('docs-inventory');
+        const indexedDocsCount = document.getElementById('indexed-docs-count');
+        const configPipelineMode = document.getElementById('config-pipeline-mode');
+        const uploadProgress = document.getElementById('upload-progress');
+        const uploadFill = document.getElementById('upload-fill');
+        const uploadPercent = document.getElementById('upload-percent');
+        const uploadStatusText = document.getElementById('upload-status-text');
+
+        // Tab Handles
+        const tabBtnChat = document.getElementById('tab-btn-chat');
+        const tabBtnSources = document.getElementById('tab-btn-sources');
+        const tabContentChat = document.getElementById('tab-content-chat');
+        const tabContentSources = document.getElementById('tab-content-sources');
+        const sourcesRenderGrid = document.getElementById('sources-render-grid');
+
+        // State variables
+        let isProcessingQuery = false;
+
+        // Initialize configs and document list on start
+        fetchConfigs();
+        fetchDocumentsList();
+
+        // ----------------------------------------------------
+        // TABS ROUTING LOGIC
+        // ----------------------------------------------------
+        tabBtnChat.addEventListener('click', () => {
+            tabBtnChat.classList.add('active');
+            tabBtnSources.classList.remove('active');
+            tabContentChat.classList.add('active');
+            tabContentSources.classList.remove('active');
+        });
+
+        tabBtnSources.addEventListener('click', () => {
+            tabBtnSources.classList.add('active');
+            tabBtnChat.classList.remove('active');
+            tabContentSources.classList.add('active');
+            tabContentChat.classList.remove('active');
+        });
+
+        // ----------------------------------------------------
+        // API FETCH ACTIONS
+        // ----------------------------------------------------
+        async function fetchConfigs() {
+            try {
+                const res = await fetch('/api/config');
+                const data = await res.json();
+                
+                if (data.google_key_present) {
+                    configPipelineMode.innerHTML = '<span class="status-badge green">Connected</span>';
+                } else {
+                    configPipelineMode.innerHTML = '<span class="status-badge yellow">Mock Mode</span>';
+                }
+            } catch (e) {
+                configPipelineMode.innerHTML = '<span class="status-badge red">Offline</span>';
+            }
+        }
+
+        async function fetchDocumentsList() {
+            try {
+                const res = await fetch('/api/documents');
+                const data = await res.json();
+                renderDocumentsInventory(data.documents);
+            } catch (e) {
+                console.error("Could not fetch loaded files list", e);
+            }
+        }
+
+        // Render Loaded documents listed in sidebar
+        function renderDocumentsInventory(documents) {
+            docsInventory.innerHTML = '';
+            indexedDocsCount.textContent = `${documents.length} File${documents.length === 1 ? '' : 's'}`;
+            
+            if (documents.length === 0) {
+                docsInventory.innerHTML = '<div class="empty-docs-msg">No documents indexed in vector DB yet. Upload a file above!</div>';
+                return;
+            }
+            
+            documents.forEach(doc => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = 'doc-item';
+                
+                itemDiv.innerHTML = `
+                    <div class="doc-info">
+                        <span class="doc-icon">📄</span>
+                        <div>
+                            <div class="doc-name" title="${doc.filename}">${doc.filename}</div>
+                            <div class="doc-meta">${doc.chunks_count} chunks • ${Math.round(doc.total_chars / 1000)}k chars</div>
+                        </div>
+                    </div>
+                    <span class="doc-size-badge">Indexed</span>
+                `;
+                docsInventory.appendChild(itemDiv);
+            });
+        }
+
+        // ----------------------------------------------------
+        // FILE INGEST UPLOADER HUB LOGIC
+        // ----------------------------------------------------
+        // Click to open file chooser
+        dropZone.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) {
+                uploadFile(fileInput.files[0]);
+            }
+        });
+
+        // Drag & Drop event bindings
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('dragover');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                uploadFile(files[0]);
+            }
+        });
+
+        // AJAX POST uploader method with progress bar
+        function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            // Display progress panel
+            uploadProgress.classList.add('visible');
+            uploadStatusText.textContent = `Uploading ${file.name}...`;
+            uploadFill.style.width = '0%';
+            uploadPercent.textContent = '0%';
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/api/upload', true);
+
+            // Upload progress updates
+            xhr.upload.onprogress = (e) => {
+                if (e.lengthComputable) {
+                    const percent = Math.round((e.loaded / e.total) * 100);
+                    // Mock complete uploading, transition to server splitting
+                    const progressVal = Math.min(percent, 90); 
+                    uploadFill.style.width = `${progressVal}%`;
+                    uploadPercent.textContent = `${progressVal}%`;
+                    
+                    if (progressVal >= 90) {
+                        uploadStatusText.textContent = 'Processing chunks & semantic embeddings...';
+                    }
+                }
+            };
+
+            xhr.onload = () => {
+                if (xhr.status === 200) {
+                    uploadFill.style.width = '100%';
+                    uploadPercent.textContent = '100%';
+                    uploadStatusText.textContent = 'Document indexed successfully!';
+                    
+                    setTimeout(() => {
+                        uploadProgress.classList.remove('visible');
+                    }, 2000);
+                    
+                    // Refresh inventory
+                    fetchDocumentsList();
+                    fetchConfigs();
+                    
+                    appendMessage('System', `Successfully ingested and parsed [bold]${file.name}[/bold]. The text has been chunked and vectorized! You can now ask questions about this document.`, 'agent');
+                } else {
+                    let err = "Ingestion failed.";
+                    try {
+                        err = JSON.parse(xhr.responseText).error || err;
+                    } catch(e){}
+                    
+                    uploadStatusText.textContent = 'Ingestion error!';
+                    uploadPercent.textContent = 'Error';
+                    uploadFill.style.backgroundColor = 'var(--color-danger)';
+                    
+                    setTimeout(() => {
+                        uploadProgress.classList.remove('visible');
+                    }, 4000);
+                    
+                    appendMessage('System Error', `Could not index document: ${err}`, 'agent');
+                }
+            };
+
+            xhr.onerror = () => {
+                uploadStatusText.textContent = 'Network error!';
+                setTimeout(() => {
+                    uploadProgress.classList.remove('visible');
+                }, 3000);
+            };
+
+            xhr.send(formData);
+        }
+
+        // ----------------------------------------------------
+        // MESSAGE RENDERING & CITATIONS SYSTEM
+        // ----------------------------------------------------
+        // Coerce content safely and format citation links
+        function appendMessage(sender, content, type) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${type}`;
+            
+            const bubbleDiv = document.createElement('div');
+            bubbleDiv.className = 'bubble';
+            
+            // Safe string coercion
+            let textStr = "";
+            if (typeof content === "string") {
+                textStr = content;
+            } else if (content && typeof content === "object") {
+                textStr = content.text || content.content || JSON.stringify(content);
+            } else {
+                textStr = String(content || "");
+            }
+            
+            // Format markdown citations like [Source X] into glowing UI buttons
+            let formatted = textStr
+                .replace(/\[Source\s(\d+)\]/g, '<span class="citation-badge" onclick="routeToSourceCard($1)">Source $1</span>')
+                .replace(/\n\n/g, '</p><p>')
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/`(.*?)`/g, '<code style="font-family: \'JetBrains Mono\', monospace; background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 4px; font-size: 0.85em; color: var(--color-accent);">$1</code>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>');
+            
+            // Bullet list formatting
+            if (!formatted.includes('<li>') && (formatted.includes('- ') || formatted.includes('* '))) {
+                formatted = formatted.replace(/(?:^|\n)[-*]\s(.*?)(?=\n|$)/g, '<li>$1</li>');
+                formatted = `<ul>${formatted}</ul>`;
+            }
+
+            bubbleDiv.innerHTML = `<p>${formatted}</p>`;
+            
+            const senderSpan = document.createElement('span');
+            senderSpan.className = 'message-sender';
+            senderSpan.textContent = `${sender} • ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`;
+            
+            msgDiv.appendChild(bubbleDiv);
+            msgDiv.appendChild(senderSpan);
+            chatScroller.appendChild(msgDiv);
+            
+            chatScroller.scrollTop = chatScroller.scrollHeight;
+        }
+
+        // Render retrieved vector sources in TAB 2
+        function renderRetrievedSources(chunks) {
+            sourcesRenderGrid.innerHTML = '';
+            
+            if (chunks.length === 0) {
+                sourcesRenderGrid.innerHTML = `
+                    <div class="empty-sources-msg">
+                        <span class="empty-sources-icon">🔍</span>
+                        <span>No context chunks retrieved yet. Ask a question in the chat tab to view similarity search results!</span>
+                    </div>
+                `;
+                return;
+            }
+            
+            chunks.forEach(chunk => {
+                const card = document.createElement('div');
+                card.className = 'source-card';
+                card.id = `source-card-${chunk.index}`;
+                
+                card.innerHTML = `
+                    <div class="source-card-header">
+                        <div class="source-doc-title">
+                            <span>📄</span>
+                            <span class="source-doc-badge">Source ${chunk.index}</span>
+                            <span style="color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; max-width: 140px;" title="${chunk.source}">${chunk.source}</span>
+                            <span style="color: var(--color-accent)">Page ${chunk.page}</span>
+                        </div>
+                        <div class="similarity-percentage">
+                            <span>🎯</span> ${chunk.score}% Similarity
+                        </div>
+                    </div>
+                    <pre class="source-text-block">${escapeHtml(chunk.content)}</pre>
+                `;
+                sourcesRenderGrid.appendChild(card);
+            });
+        }
+
+        // Click citation link route helper
+        window.routeToSourceCard = function(sourceIndex) {
+            // Click visual sources tab button
+            tabBtnSources.click();
+            
+            // Highlighting scroll visual
+            setTimeout(() => {
+                const card = document.getElementById(`source-card-${sourceIndex}`);
+                if (card) {
+                    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    card.style.borderColor = 'var(--color-accent)';
+                    card.style.boxShadow = 'var(--glow-purple)';
+                    
+                    setTimeout(() => {
+                        card.style.borderColor = 'var(--border-glow)';
+                        card.style.boxShadow = 'none';
+                    }, 2000);
+                }
+            }, 300);
+        }
+
+        function escapeHtml(text) {
+            return text
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // ----------------------------------------------------
+        // CORE SEND QUERY LOGIC
+        // ----------------------------------------------------
+        async function sendQuery() {
+            const query = chatInput.value.trim();
+            if (!query || isProcessingQuery) return;
+            
+            isProcessingQuery = true;
+            chatInput.value = '';
+            
+            // Render user message bubble
+            appendMessage('User', query, 'user');
+            
+            // Show loader indicator
+            queryLoader.classList.add('visible');
+            
+            try {
+                const res = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: query })
+                });
+                
+                const data = await res.json();
+                
+                if (res.ok) {
+                    // 1. Render cited response bubble
+                    appendMessage('Agent', data.answer, 'agent');
+                    // 2. Render Semantic Chunks in TAB 2
+                    renderRetrievedSources(data.retrieved_chunks);
+                } else {
+                    appendMessage('System Error', data.error || 'Q&A execution rejected.', 'agent');
+                }
+            } catch (e) {
+                appendMessage('Network Error', `Could not connect to RAG server: ${e.message}`, 'agent');
+            } finally {
+                isProcessingQuery = false;
+                queryLoader.classList.remove('visible');
+            }
+        }
+
+        btnSend.addEventListener('click', sendQuery);
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendQuery();
+        });
+    </script>
+</body>
+</html>
